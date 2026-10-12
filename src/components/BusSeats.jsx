@@ -134,7 +134,7 @@ const BusSeats = ({ token, notify }) => {
         ),
       );
       setSelectedSeatIds([]);
-      notify("Booking confirmed. A confirmation email has been sent.");
+      notify("Booking confirmed successfully.");
     } catch (error) {
       notify(error.response?.data?.error || "Booking failed. Please try again.", "error");
     } finally {

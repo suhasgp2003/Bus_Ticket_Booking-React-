@@ -83,7 +83,7 @@ const UserBookings = ({ token, userId, notify }) => {
       setBookings((currentBookings) =>
         currentBookings.filter((item) => item.id !== booking.id),
       );
-      notify("Booking cancelled. A cancellation email has been sent.");
+      notify("Booking cancelled successfully.");
     } catch (error) {
       notify(
         error.response?.data?.error ||
