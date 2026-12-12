@@ -1,6 +1,8 @@
-import axios from "axios";
 import { useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
+import api from "../api";
+import { formatTravelDate, hasDeparted } from "../utils/dates";
+import { formatTime } from "../utils/formatTime";
 import ConfirmationDialog from "./ConfirmationDialog";
 
 const BookingIcon = ({ name, className = "h-5 w-5" }) => {
@@ -34,7 +36,7 @@ const UserBookings = ({ token, userId, notify }) => {
   const [bookings, setBookings] = useState([]);
   const [bookingError, setBookingError] = useState(null);
   const [isLoading, setIsLoading] = useState(Boolean(token && userId));
-  const [cancellingSeatIds, setCancellingSeatIds] = useState([]);
+  const [cancellingIds, setCancellingIds] = useState([]); // booking IDs being cancelled
   const [bookingToCancel, setBookingToCancel] = useState(null);
 
   useEffect(() => {
@@ -45,10 +47,7 @@ const UserBookings = ({ token, userId, notify }) => {
       setBookingError(null);
 
       try {
-        const response = await axios.get(
-          `${import.meta.env.VITE_API_URL}/user/${userId}/bookings/`,
-          { headers: { Authorization: `Token ${token}` } },
-        );
+        const response = await api.get(`/user/${userId}/bookings/`);
         const responseBookings = Array.isArray(response.data)
           ? response.data
           : response.data.results || response.data.bookings || [];
@@ -68,23 +67,19 @@ const UserBookings = ({ token, userId, notify }) => {
   }, [token, userId]);
 
   const handleCancelBooking = async (booking) => {
-    const seatId = booking.seat?.id;
-    if (!seatId || cancellingSeatIds.includes(seatId)) return;
+    const bookingId = booking.id;
+    if (bookingId == null || cancellingIds.includes(bookingId)) return;
 
-    setCancellingSeatIds((currentIds) => [...currentIds, seatId]);
+    setCancellingIds((currentIds) => [...currentIds, bookingId]);
     try {
-      await axios.delete(
-        `${import.meta.env.VITE_API_URL}/booking/cancel/`,
-        {
-          headers: { Authorization: `Token ${token}` },
-          data: { seats: [seatId] },
-        },
-      );
+      // By booking ID: the same seat can be booked on other dates.
+      await api.delete("/booking/cancel/", { data: { bookings: [bookingId] } });
       setBookings((currentBookings) =>
         currentBookings.filter((item) => item.id !== booking.id),
       );
       notify("Booking cancelled successfully.");
     } catch (error) {
+      if (error.response?.status === 401) return; // already signed out by the API client
       notify(
         error.response?.data?.error ||
           error.response?.data?.detail ||
@@ -92,17 +87,25 @@ const UserBookings = ({ token, userId, notify }) => {
         "error",
       );
     } finally {
-      setCancellingSeatIds((currentIds) =>
-        currentIds.filter((id) => id !== seatId),
+      setCancellingIds((currentIds) =>
+        currentIds.filter((id) => id !== bookingId),
       );
     }
   };
 
+  const isPast = (booking) => hasDeparted(booking.bus, booking.travel_date);
+
   const openCancellationDialog = (booking) => {
-    if (booking.seat?.id && !cancellingSeatIds.includes(booking.seat.id)) {
+    if (booking.id != null && !cancellingIds.includes(booking.id) && !isPast(booking)) {
       setBookingToCancel(booking);
     }
   };
+
+  // Upcoming journeys soonest first; past ones keep the server's order (latest first).
+  const upcomingBookings = bookings
+    .filter((booking) => !isPast(booking))
+    .sort((first, second) => String(first.travel_date).localeCompare(String(second.travel_date)));
+  const pastBookings = bookings.filter(isPast);
 
   const confirmCancellation = () => {
     const booking = bookingToCancel;
@@ -180,13 +183,24 @@ const UserBookings = ({ token, userId, notify }) => {
           </Link>
         </div>
       ) : (
-        <div className="space-y-5">
-          {bookings.map((item) => (
+        <div className="space-y-8">
+          {[
+            ["Upcoming journeys", upcomingBookings],
+            ["Past journeys", pastBookings],
+          ].filter(([, group]) => group.length > 0).map(([groupTitle, group]) => (
+          <section key={groupTitle} aria-label={groupTitle} className="space-y-5">
+          <h2 className="text-sm font-bold uppercase tracking-widest text-slate-500">
+            {groupTitle} <span className="font-semibold text-slate-400">({group.length})</span>
+          </h2>
+          {group.map((item) => {
+            const past = isPast(item);
+            const isCancelling = cancellingIds.includes(item.id);
+            return (
             <article
               key={item.id}
-              aria-label={`Reservation for ${item.bus?.bus_name || "Bus"}, seat ${item.seat?.seat_number || "N/A"}`}
-              aria-busy={cancellingSeatIds.includes(item.seat?.id)}
-              className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+              aria-label={`Reservation for ${item.bus?.bus_name || "Bus"}, seat ${item.seat?.seat_number || "N/A"}, ${formatTravelDate(item.travel_date)}`}
+              aria-busy={isCancelling}
+              className={`overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm ${past ? "opacity-80" : ""}`}
             >
               <div className="grid md:grid-cols-[minmax(0,1fr)_210px]">
                 <div className="min-w-0 p-5 sm:p-6">
@@ -194,27 +208,39 @@ const UserBookings = ({ token, userId, notify }) => {
                     <div className="flex min-w-0 items-center gap-3">
                       <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-700"><BookingIcon name="bus" /></span>
                       <div className="min-w-0">
-                        <h2 className="break-words text-lg font-bold tracking-tight text-slate-900">{item.bus?.bus_name || "Bus"}</h2>
+                        <h3 className="break-words text-lg font-bold tracking-tight text-slate-900">{item.bus?.bus_name || "Bus"}</h3>
                         <p className="mt-1 text-xs text-slate-500">Bus no. {item.bus?.bus_number || "Not available"}</p>
                       </div>
                     </div>
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-green-50 px-3 py-1.5 text-xs font-semibold text-green-700 [.theme-dark_&]:text-green-300">
-                      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-green-600" />
-                      Confirmed
-                    </span>
+                    {past ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600">
+                        <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-slate-400" />
+                        Completed
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-green-50 px-3 py-1.5 text-xs font-semibold text-green-700 [.theme-dark_&]:text-green-300">
+                        <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-green-600" />
+                        Confirmed
+                      </span>
+                    )}
                   </div>
 
-                  <div className="mt-6 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 rounded-xl bg-slate-50 p-4 sm:p-5">
+                  <p className="mt-5 inline-flex items-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm font-bold text-red-800">
+                    <BookingIcon name="calendar" className="h-4 w-4" />
+                    {formatTravelDate(item.travel_date)}
+                  </p>
+
+                  <div className="mt-4 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 rounded-xl bg-slate-50 p-4 sm:p-5">
                     <div>
                       <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">From</p>
-                      <h3 className="mt-1 break-words text-lg font-bold tracking-tight text-slate-900 sm:text-xl">{item.bus?.origin || "Unknown"}</h3>
-                      {item.bus?.start_time && <p className="mt-1 text-xs font-medium text-slate-500">Departs {item.bus.start_time}</p>}
+                      <p className="mt-1 break-words text-lg font-bold tracking-tight text-slate-900 sm:text-xl">{item.bus?.origin || "Unknown"}</p>
+                      {item.bus?.start_time && <p className="mt-1 text-xs font-medium text-slate-500">Departs {formatTime(item.bus.start_time)}</p>}
                     </div>
                     <BookingIcon name="arrow" className="h-5 w-5 text-red-600" />
                     <div className="text-right">
                       <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">To</p>
-                      <h3 className="mt-1 break-words text-lg font-bold tracking-tight text-slate-900 sm:text-xl">{item.bus?.destination || "Unknown"}</h3>
-                      {item.bus?.reach_time && <p className="mt-1 text-xs font-medium text-slate-500">Arrives {item.bus.reach_time}</p>}
+                      <p className="mt-1 break-words text-lg font-bold tracking-tight text-slate-900 sm:text-xl">{item.bus?.destination || "Unknown"}</p>
+                      {item.bus?.reach_time && <p className="mt-1 text-xs font-medium text-slate-500">Arrives {formatTime(item.bus.reach_time)}</p>}
                     </div>
                   </div>
 
@@ -240,24 +266,31 @@ const UserBookings = ({ token, userId, notify }) => {
                       <p className="mt-1 break-words text-3xl font-bold tracking-tight text-slate-900">{item.seat?.seat_number || "N/A"}</p>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    disabled={!item.seat?.id || cancellingSeatIds.includes(item.seat.id)}
-                    onClick={() => openCancellationDialog(item)}
-                    aria-label={`Cancel seat ${item.seat?.seat_number || "N/A"} on ${item.bus?.bus_name || "Bus"}`}
-                    className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-4 py-2.5 text-sm font-semibold text-red-700 transition hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
-                  >
-                    {cancellingSeatIds.includes(item.seat?.id) && (
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="animate-spin motion-reduce:animate-none">
-                        <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="3" opacity=".25" />
-                        <path d="M12 3a9 9 0 0 1 9 9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-                      </svg>
-                    )}
-                    {cancellingSeatIds.includes(item.seat?.id) ? "Cancelling..." : "Cancel seat"}
-                  </button>
+                  {past ? (
+                    <p className="text-sm font-medium text-slate-500">Journey completed</p>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={item.id == null || isCancelling}
+                      onClick={() => openCancellationDialog(item)}
+                      aria-label={`Cancel seat ${item.seat?.seat_number || "N/A"} on ${item.bus?.bus_name || "Bus"}`}
+                      className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-4 py-2.5 text-sm font-semibold text-red-700 transition hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
+                    >
+                      {isCancelling && (
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="animate-spin motion-reduce:animate-none">
+                          <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="3" opacity=".25" />
+                          <path d="M12 3a9 9 0 0 1 9 9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+                        </svg>
+                      )}
+                      {isCancelling ? "Cancelling..." : "Cancel seat"}
+                    </button>
+                  )}
                 </div>
               </div>
             </article>
+            );
+          })}
+          </section>
           ))}
         </div>
       )}
@@ -265,7 +298,7 @@ const UserBookings = ({ token, userId, notify }) => {
       <ConfirmationDialog
         isOpen={Boolean(bookingToCancel)}
         title="Cancel this seat?"
-        message={`Are you sure you want to cancel seat ${bookingToCancel?.seat?.seat_number || ""}?`}
+        message={`Are you sure you want to cancel seat ${bookingToCancel?.seat?.seat_number || ""} on ${formatTravelDate(bookingToCancel?.travel_date)}?`}
         confirmLabel="Cancel booking"
         onCancel={() => setBookingToCancel(null)}
         onConfirm={confirmCancellation}

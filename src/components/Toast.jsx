@@ -47,8 +47,8 @@ const Toast = ({ toast, onDismiss }) => {
     <div
       key={toast.id}
       className="fixed inset-x-4 top-[max(1rem,env(safe-area-inset-top))] z-[60] flex max-h-[calc(100dvh-2rem)] animate-toast-in items-start gap-3 overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-4 pl-5 text-slate-900 shadow-[0_12px_40px_rgba(15,23,42,0.16)] motion-reduce:animate-none sm:top-6 sm:right-6 sm:left-auto sm:w-96"
-      role="status"
-      aria-live="polite"
+      role={toast.type === "error" ? "alert" : "status"}
+      aria-live={toast.type === "error" ? "assertive" : "polite"}
       aria-atomic="true"
     >
       <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-1 rounded-l-2xl ${variant.accent}`} />

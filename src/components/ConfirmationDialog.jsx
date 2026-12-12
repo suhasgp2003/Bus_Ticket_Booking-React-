@@ -12,7 +12,14 @@ const ConfirmationDialog = ({
   const dialogId = useId();
   const dialogRef = useRef(null);
   const cancelButtonRef = useRef(null);
+  // Parents often pass a new onCancel function on every render. Reading it from a
+  // ref keeps the effect below from re-running (and re-moving focus) each time.
+  const onCancelRef = useRef(onCancel);
   const isSuccess = variant === "success";
+
+  useEffect(() => {
+    onCancelRef.current = onCancel;
+  }, [onCancel]);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -24,6 +31,11 @@ const ConfirmationDialog = ({
     cancelButtonRef.current?.focus();
 
     const keepFocusInside = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onCancelRef.current?.();
+        return;
+      }
       if (event.key !== "Tab") return;
 
       const focusableElements = Array.from(

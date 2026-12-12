@@ -1,10 +1,10 @@
 import { useState} from 'react';
-import axios from 'axios';
 import { Link } from 'react-router-dom';
+import api from '../api';
 
 const registrationSuccessMessage = 'Account created successfully. Please check your email for confirmation.';
 
-const RegisterForm = () => {
+const RegisterForm = ({ onRegister, notify }) => {
     const [form,setForm]= useState({
         username:'',
         email:'',
@@ -12,6 +12,7 @@ const RegisterForm = () => {
     });
     const [message,setMessage]= useState('');
     const [showPassword, setShowPassword] = useState(false);
+    const [isSubmitting, setIsSubmitting] = useState(false);
     const handleChange = (e) => {
         setForm({
             ...form,
@@ -20,21 +21,34 @@ const RegisterForm = () => {
     };
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (isSubmitting) return;
+        setIsSubmitting(true);
         try {
-            await axios.post(`${import.meta.env.VITE_API_URL}/register/`, form);
+            const response = await api.post('/register/', form);
+            const { token, user_id: userId } = response.data;
+            if (token && userId && onRegister) {
+                // Sign the new user straight in instead of making them log in again.
+                notify?.(registrationSuccessMessage);
+                onRegister(token, userId, form.username);
+                return;
+            }
             setMessage(registrationSuccessMessage);
         } catch (error) {
-  const data = error.response?.data;
+            const data = error.response?.data;
 
-  const errorMessage =
-    data?.username?.[0] ||
-    data?.email?.[0] ||
-    data?.password?.[0] ||
-    data?.detail ||
-    "Registration failed. Please try again.";
+            const errorMessage =
+                data?.username?.[0] ||
+                data?.email?.[0] ||
+                data?.password?.[0] ||
+                data?.detail ||
+                (!error.response
+                    ? "Can't reach the server right now. Please try again in a moment."
+                    : "Registration failed. Please try again.");
 
-  setMessage(errorMessage);
-}
+            setMessage(errorMessage);
+        } finally {
+            setIsSubmitting(false);
+        }
     };
 
   const isSuccess = message === registrationSuccessMessage;
@@ -97,7 +111,7 @@ const RegisterForm = () => {
             <p className="mt-3 text-sm leading-6 text-slate-600">Your routes, reservations, and next adventure. All in one place.</p>
           </div>
 
-          <form onSubmit={handleSubmit} aria-describedby={message ? 'signup-message' : undefined}>
+          <form onSubmit={handleSubmit} aria-busy={isSubmitting} aria-describedby={message ? 'signup-message' : undefined}>
             {message && (
               <div
                 id="signup-message"
@@ -112,7 +126,7 @@ const RegisterForm = () => {
               </div>
             )}
 
-            <fieldset className="min-w-0 space-y-5">
+            <fieldset disabled={isSubmitting} className="min-w-0 space-y-5">
               <legend className="sr-only">Account details</legend>
               <div>
                 <label htmlFor="signup-username" className="block text-sm font-semibold text-slate-700">Username</label>
@@ -185,8 +199,8 @@ const RegisterForm = () => {
                 <p id="signup-password-hint" className="mt-2 text-xs leading-5 text-slate-500">Choose a password you don’t use for other accounts.</p>
               </div>
 
-              <button type="submit" className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-5 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 motion-reduce:transition-none">
-                Create my account <span aria-hidden="true">&rarr;</span>
+              <button type="submit" className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-5 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-70 motion-reduce:transition-none">
+                {isSubmitting ? 'Creating your account...' : <>Create my account <span aria-hidden="true">&rarr;</span></>}
               </button>
             </fieldset>
           </form>

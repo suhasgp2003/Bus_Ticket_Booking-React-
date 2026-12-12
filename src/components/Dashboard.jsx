@@ -1,17 +1,10 @@
-import axios from "axios";
 import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
+import api from "../api";
+import { formatTravelDate, hasDeparted } from "../utils/dates";
+import { formatTime } from "../utils/formatTime";
 
 const getBookingDate = (booking) => booking.booking_time || booking.created_at;
-
-const formatBookingDate = (value) => {
-  if (!value) return "Date not available";
-
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? "Date not available"
-    : new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(date);
-};
 
 const DashboardIcon = ({ name, className = "h-5 w-5" }) => {
   const paths = {
@@ -75,8 +68,8 @@ const ReservationCard = ({ booking }) => (
         <dd className="mt-1 font-bold text-slate-900">{booking.seat?.seat_number || "N/A"}</dd>
       </div>
       <div className="text-right">
-        <dt className="text-xs text-slate-500">Booked on</dt>
-        <dd className="mt-1 font-semibold text-slate-700">{formatBookingDate(getBookingDate(booking))}</dd>
+        <dt className="text-xs text-slate-500">Travel date</dt>
+        <dd className="mt-1 font-semibold text-slate-700">{formatTravelDate(booking.travel_date)}</dd>
       </div>
     </dl>
   </div>
@@ -97,10 +90,7 @@ const Dashboard = ({ token, userId, username }) => {
       setLoadError(null);
 
       try {
-        const response = await axios.get(
-          `${import.meta.env.VITE_API_URL}/user/${userId}/bookings/`,
-          { headers: { Authorization: `Token ${token}` } },
-        );
+        const response = await api.get(`/user/${userId}/bookings/`);
         const results = Array.isArray(response.data)
           ? response.data
           : response.data?.results || response.data?.bookings || [];
@@ -133,6 +123,15 @@ const Dashboard = ({ token, userId, username }) => {
         const secondDate = new Date(getBookingDate(b) || 0).getTime() || 0;
         return secondDate - firstDate;
       })[0],
+    [bookings],
+  );
+
+  // Journeys that haven't left yet, soonest first.
+  const upcomingBookings = useMemo(
+    () =>
+      bookings
+        .filter((booking) => !hasDeparted(booking.bus, booking.travel_date))
+        .sort((first, second) => String(first.travel_date).localeCompare(String(second.travel_date))),
     [bookings],
   );
 
@@ -181,7 +180,7 @@ const Dashboard = ({ token, userId, username }) => {
         {[
           ["Confirmed bookings", bookings.length, "Your active reservations", "ticket"],
           ["Routes explored", routeCount, "Different journeys booked", "route"],
-          ["Seats reserved", bookings.length, "Across all bookings", "seat"],
+          ["Upcoming journeys", upcomingBookings.length, "Trips still ahead of you", "calendar"],
         ].map(([label, value, description, icon]) => (
           <article key={label} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
             <div className="flex items-start justify-between gap-3">
@@ -248,12 +247,27 @@ const Dashboard = ({ token, userId, username }) => {
                 <BookingPlaceholder />
               ) : loadError ? (
                 <p className="text-sm leading-6 text-slate-500">Your journey details are currently unavailable.</p>
-              ) : bookings.length > 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-5">
-                  <span className="inline-flex rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600">Travel dates unavailable</span>
-                  <h3 className="mt-3 font-bold text-slate-900">Check your journey details</h3>
-                  <p className="mt-2 text-sm leading-6 text-slate-500">Your reservations don’t include travel dates here. Open My bookings to review your bus and seat details.</p>
-                  <Link to="/my-bookings" className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-bold text-red-700 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500">View reservations <DashboardIcon name="arrow" className="h-4 w-4" /></Link>
+              ) : upcomingBookings.length > 0 ? (
+                <div>
+                  <ul className="divide-y divide-slate-100">
+                    {upcomingBookings.slice(0, 3).map((booking) => (
+                      <li key={booking.id} className="flex items-center justify-between gap-4 py-3 first:pt-0">
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-slate-900">{formatTravelDate(booking.travel_date)}</p>
+                          <p className="mt-0.5 break-words text-sm text-slate-600">
+                            {booking.bus?.origin || "Unknown"} &rarr; {booking.bus?.destination || "Unknown"}
+                            {booking.bus?.start_time && <span className="text-slate-500"> · {formatTime(booking.bus.start_time)}</span>}
+                          </p>
+                        </div>
+                        <span className="shrink-0 rounded-lg bg-red-50 px-2.5 py-1 text-xs font-bold text-red-700">Seat {booking.seat?.seat_number || "N/A"}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  {upcomingBookings.length > 3 && (
+                    <Link to="/my-bookings" className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-bold text-red-700 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500">
+                      See all {upcomingBookings.length} upcoming <DashboardIcon name="arrow" className="h-4 w-4" />
+                    </Link>
+                  )}
                 </div>
               ) : (
                 <div className="rounded-xl bg-slate-50 p-5">

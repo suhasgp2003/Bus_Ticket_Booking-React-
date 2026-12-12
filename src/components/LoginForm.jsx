@@ -1,9 +1,17 @@
 import { useState} from 'react';
-import axios from 'axios';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import api from '../api';
+
+const getLoginErrorMessage = (error) => {
+    const status = error.response?.status;
+    if (status === 401) return "Incorrect username or password.";
+    if (status === 429) return "Too many login attempts. Please wait a minute and try again.";
+    // No response at all: offline, or the server is still waking up.
+    if (!error.response) return "Can't reach the server right now. Please try again in a moment.";
+    return "Login failed. Please try again.";
+};
 
 const LoginForm = ({onLogin}) => {
-    const navigate = useNavigate();
     const [form,setForm]= useState({
         username:'',
         password:''
@@ -20,14 +28,14 @@ const LoginForm = ({onLogin}) => {
         e.preventDefault();
         setIsSubmitting(true);
         try {
-            const response = await axios.post(`${import.meta.env.VITE_API_URL}/login/`, form);
+            const response = await api.post('/login/', form);
             setMessage('User logged in successfully!');
             if(onLogin){
+                // onLogin also navigates to the dashboard.
                 onLogin(response.data.token, response.data.user_id, form.username)
             }
-            navigate('/');
-        } catch {
-            setMessage("Login failed. Please try again.");
+        } catch (error) {
+            setMessage(getLoginErrorMessage(error));
         } finally {
             setIsSubmitting(false);
         }

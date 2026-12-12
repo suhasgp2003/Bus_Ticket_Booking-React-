@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
-import axios from 'axios';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import api from '../api';
+import { formatTime } from '../utils/formatTime';
+import { BOOKING_WINDOW_DAYS, formatTravelDate, hasDeparted, lastBookableDateISO, todayISO, travelDateFrom } from '../utils/dates';
 
 const BusListIcon = ({ name, className = "h-5 w-5" }) => {
   const paths = {
@@ -9,6 +11,7 @@ const BusListIcon = ({ name, className = "h-5 w-5" }) => {
     pin: <><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z" /><circle cx="12" cy="10" r="2" /></>,
     arrow: <path d="M5 12h14m-6-6 6 6-6 6" />,
     order: <><path d="M4 6h16M4 12h11M4 18h6m8-5v8m-3-3 3 3 3-3" /></>,
+    calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18" /></>,
   };
 
   return (
@@ -31,33 +34,42 @@ const formatFare = (value) => {
 };
 
 const BusList = () => {
+    // The travel date lives in the URL (?date=YYYY-MM-DD), so it survives going
+    // back from the seat map and can be shared as a link.
+    const [searchParams, setSearchParams] = useSearchParams();
+    const travelDate = travelDateFrom(searchParams);
     const [buses, setBuses] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
     const [loadError, setLoadError] = useState(null);
-    const [filters, setFilters] = useState({ search: '', from: '', to: '' });
+    const [filters, setFilters] = useState({ search: '', from: '', to: '', date: travelDate });
     const [submittedFilters, setSubmittedFilters] = useState(null);
     const navigate = useNavigate();
 
     useEffect(() => {
+        let ignore = false; // set when a newer date's request replaces this one
         const fetchBuses = async () => {
             setIsLoading(true);
             setLoadError(null);
             try {
-                const response = await axios.get(`${import.meta.env.VITE_API_URL}/buses/`);
-                setBuses(response.data);
+                // Free-seat counts depend on the date, so they come from the server per date.
+                const response = await api.get('/buses/', { params: { date: travelDate } });
+                if (!ignore) setBuses(response.data);
             } catch (error) {
                 console.log('Error fetching buses:', error);
-                setLoadError('Unable to load buses. Please try again.');
+                if (!ignore) setLoadError('Unable to load buses. Please try again.');
             } finally {
-                setIsLoading(false);
+                if (!ignore) setIsLoading(false);
             }
         };
 
         fetchBuses();
-    }, []);
+        return () => {
+            ignore = true;
+        };
+    }, [travelDate]);
 
     const handleViewSeats = (id) => {
-        navigate(`/bus/${id}`);
+        navigate(`/bus/${id}?date=${travelDate}`);
     };
 
     const handleFilterChange = ({ target: { name, value } }) => {
@@ -66,15 +78,18 @@ const BusList = () => {
 
     const handleFilterSubmit = (event) => {
         event.preventDefault();
-        setSubmittedFilters({
-            search: filters.search.trim().toLowerCase(),
-            from: filters.from.trim().toLowerCase(),
-            to: filters.to.trim().toLowerCase(),
-        });
+        const search = filters.search.trim().toLowerCase();
+        const from = filters.from.trim().toLowerCase();
+        const to = filters.to.trim().toLowerCase();
+        setSubmittedFilters(search || from || to ? { search, from, to } : null);
+        if (filters.date && filters.date !== travelDate) {
+            setSearchParams({ date: filters.date });
+        }
     };
 
     const handleClearFilters = () => {
-        setFilters({ search: '', from: '', to: '' });
+        // The date is not a filter: every search is for some date.
+        setFilters((currentFilters) => ({ search: '', from: '', to: '', date: currentFilters.date }));
         setSubmittedFilters(null);
     };
 
@@ -106,7 +121,24 @@ const BusList = () => {
                         </div>
                     </div>
 
-                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                        <div>
+                            <label htmlFor="bus-date" className="block text-sm font-semibold text-slate-700">Travel date</label>
+                            <div className="relative mt-2">
+                                <BusListIcon name="calendar" className="pointer-events-none absolute top-1/2 left-3.5 h-5 w-5 -translate-y-1/2 text-slate-400" />
+                                <input
+                                    id="bus-date"
+                                    name="date"
+                                    type="date"
+                                    value={filters.date}
+                                    onChange={handleFilterChange}
+                                    min={todayISO()}
+                                    max={lastBookableDateISO()}
+                                    required
+                                    className="min-h-12 w-full rounded-xl border border-slate-300 bg-white py-3 pr-4 pl-11 text-base text-slate-900 outline-none transition focus:border-red-500 focus:ring-2 focus:ring-red-500/20 motion-reduce:transition-none"
+                                />
+                            </div>
+                        </div>
                         <div>
                             <label htmlFor="bus-search" className="block text-sm font-semibold text-slate-700">Bus name or number</label>
                             <div className="relative mt-2">
@@ -137,7 +169,7 @@ const BusList = () => {
                                 />
                             </div>
                         </div>
-                        <div className="sm:col-span-2 lg:col-span-1">
+                        <div>
                             <label htmlFor="bus-to" className="block text-sm font-semibold text-slate-700">To</label>
                             <div className="relative mt-2">
                                 <BusListIcon name="pin" className="pointer-events-none absolute top-1/2 left-3.5 h-5 w-5 -translate-y-1/2 text-slate-400" />
@@ -155,7 +187,7 @@ const BusList = () => {
                     </div>
 
                     <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        <p className="text-xs leading-5 text-slate-500">All fields are optional. Search to apply your filters.</p>
+                        <p className="text-xs leading-5 text-slate-500">Pick your travel date; the other fields are optional. Bookings open {BOOKING_WINDOW_DAYS} days ahead.</p>
                         <div className="flex flex-col gap-2 sm:flex-row">
                             {submittedFilters && (
                                 <button type="button" onClick={handleClearFilters} className="min-h-12 rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2">
@@ -175,7 +207,9 @@ const BusList = () => {
                     <h2 className="text-lg font-bold text-slate-900" aria-live="polite" aria-atomic="true">
                         {isLoading ? "Finding buses..." : loadError ? "Search results" : `${filteredBuses.length} bus${filteredBuses.length === 1 ? "" : "es"} found`}
                     </h2>
-                    <p className="mt-1 text-xs text-slate-500">{submittedFilters ? "Results matching your search" : "Explore available routes"}</p>
+                    <p className="mt-1 text-xs text-slate-500">
+                        {submittedFilters ? "Results matching your search" : "Available routes"} for <span className="font-semibold text-slate-700">{formatTravelDate(travelDate)}</span>
+                    </p>
                 </div>
                 <div className="inline-flex w-fit items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-600">
                     <BusListIcon name="order" className="h-4 w-4" />
@@ -229,9 +263,8 @@ const BusList = () => {
                 <div className="space-y-4">
                     {filteredBuses.map((item) => {
                         const fare = formatFare(item.fare ?? item.price ?? item.ticket_price);
-                        const availableSeatCount = Array.isArray(item.seats)
-                            ? item.seats.filter((seat) => !seat.is_booked).length
-                            : null;
+                        const availableSeatCount = Number.isFinite(item.available_seats) ? item.available_seats : null;
+                        const departed = hasDeparted(item, travelDate);
 
                         return (
                             <article key={item.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:border-red-200 hover:shadow-md motion-reduce:transition-none">
@@ -245,16 +278,23 @@ const BusList = () => {
                                                     <p className="mt-1 text-xs text-slate-500">Bus no. {item.bus_number}</p>
                                                 </div>
                                             </div>
-                                            <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ${availableSeatCount === null ? "bg-slate-50 text-slate-600" : availableSeatCount > 0 ? "bg-green-50 text-green-700 [.theme-dark_&]:text-green-300" : "bg-red-50 text-red-700"}`}>
-                                                <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${availableSeatCount === null ? "bg-slate-400" : availableSeatCount > 0 ? "bg-green-600" : "bg-red-600"}`} />
-                                                {availableSeatCount === null ? "Check seat availability" : availableSeatCount > 0 ? `${availableSeatCount} seat${availableSeatCount === 1 ? "" : "s"} available` : "No available seats"}
-                                            </span>
+                                            {departed ? (
+                                                <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600">
+                                                    <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-slate-400" />
+                                                    Departed today
+                                                </span>
+                                            ) : (
+                                                <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ${availableSeatCount === null ? "bg-slate-50 text-slate-600" : availableSeatCount > 0 ? "bg-green-50 text-green-700 [.theme-dark_&]:text-green-300" : "bg-red-50 text-red-700"}`}>
+                                                    <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${availableSeatCount === null ? "bg-slate-400" : availableSeatCount > 0 ? "bg-green-600" : "bg-red-600"}`} />
+                                                    {availableSeatCount === null ? "Check seat availability" : availableSeatCount > 0 ? `${availableSeatCount} seat${availableSeatCount === 1 ? "" : "s"} available` : "No available seats"}
+                                                </span>
+                                            )}
                                         </div>
 
                                         <div className="mt-6 grid grid-cols-[minmax(0,1fr)_minmax(2rem,0.5fr)_minmax(0,1fr)] items-center gap-3">
                                             <div>
                                                 <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">Departure</p>
-                                                <p className="mt-1 break-words text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">{item.start_time || "—"}</p>
+                                                <p className="mt-1 break-words text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">{formatTime(item.start_time) || "—"}</p>
                                                 <p className="mt-1 break-words text-sm font-medium text-slate-600">{item.origin || "Not specified"}</p>
                                             </div>
                                             <div aria-hidden="true" className="flex items-center text-red-600">
@@ -266,7 +306,7 @@ const BusList = () => {
                                             </div>
                                             <div className="text-right">
                                                 <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">Arrival</p>
-                                                <p className="mt-1 break-words text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">{item.reach_time || "—"}</p>
+                                                <p className="mt-1 break-words text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">{formatTime(item.reach_time) || "—"}</p>
                                                 <p className="mt-1 break-words text-sm font-medium text-slate-600">{item.destination || "Not specified"}</p>
                                             </div>
                                         </div>
@@ -281,7 +321,8 @@ const BusList = () => {
                                             type="button"
                                             aria-label={`View seats for ${item.bus_name || "bus"} from ${item.origin || "departure"} to ${item.destination || "destination"}`}
                                             onClick={() => handleViewSeats(item.id)}
-                                            className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-red-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 motion-reduce:transition-none md:w-full"
+                                            disabled={departed}
+                                            className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-red-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 motion-reduce:transition-none md:w-full"
                                         >
                                             View seats <BusListIcon name="arrow" className="h-4 w-4" />
                                         </button>
