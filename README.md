@@ -8,7 +8,7 @@ The web app for **GoBus**, a bus ticket booking system. Users search buses for a
 ```
 ┌──────────────────────┐   HTTPS + Token auth   ┌───────────────────────┐
 │  React frontend      │ ─────────────────────► │  Django REST API      │
-│  (this repo, Vercel) │ ◄───────────────────── │  (Render, PostgreSQL) │
+│  (this repo, Vercel) │ ◄───────────────────── │ (Railway, PostgreSQL) │
 └──────────────────────┘          JSON          └───────────────────────┘
 ```
 
@@ -44,7 +44,7 @@ The API URL comes from `VITE_API_URL`. `.env.development` already points to a lo
 VITE_API_URL=http://localhost:8000/api
 ```
 
-For production (for example in Vercel's environment settings), set `VITE_API_URL` to the deployed API, such as `https://bus-ticket-booking-backend-zbwn.onrender.com/api`.
+For production (for example in Vercel's environment settings), set `VITE_API_URL` to the deployed API, such as `https://<your-backend>.up.railway.app/api`, then redeploy: Vite bakes the value in at build time.
 
 ## Scripts
 
