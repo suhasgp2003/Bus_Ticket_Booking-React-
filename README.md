@@ -1,397 +1,96 @@
-# 🚌 Bus Ticket Booking System
+# 🚌 Bus Ticket Booking: Frontend (React)
 
-A full-stack web application for booking bus tickets online. Features user authentication, real-time seat availability, and secure booking management.
+The web app for **GoBus**, a bus ticket booking system. Users search buses for a travel date, choose seats on a visual seat map, book, and manage or cancel their bookings. It talks to a Django REST API.
 
-## 📌 Project Overview
-
-This is a **full-stack MERN-like application** (Django REST + React) that enables users to:
-- Browse available buses with routes and timings
-- View real-time seat availability
-- Book and cancel tickets
-- Manage personal bookings
-- User authentication and authorization
-
-## 🏗️ Architecture
+- **Live app:** https://bus-ticket-booking-react.vercel.app (the API runs on a free tier, so the first load after a while can take ~1 minute)
+- **Backend repo:** [Bus_Ticket_Booking](https://github.com/suhasgp2003/Bus_Ticket_Booking) (Django REST Framework + PostgreSQL)
 
 ```
-┌─────────────────┐          ┌──────────────────┐
-│  React Frontend │◄────────►│  Django REST API │
-│  (Vite + Axios) │ (HTTP)   │  (PostgreSQL)    │
-└─────────────────┘          └──────────────────┘
+┌──────────────────────┐   HTTPS + Token auth   ┌───────────────────────┐
+│  React frontend      │ ─────────────────────► │  Django REST API      │
+│  (this repo, Vercel) │ ◄───────────────────── │  (Render, PostgreSQL) │
+└──────────────────────┘          JSON          └───────────────────────┘
 ```
 
-### Backend Structure
-- **Framework**: Django REST Framework
-- **Database**: PostgreSQL
-- **Authentication**: Token-based (Django REST Token Auth)
-- **CORS**: Enabled for frontend communication
+## Features
 
-### Frontend Structure
-- **Framework**: React 19
-- **Build Tool**: Vite
-- **HTTP Client**: Axios
-- **Routing**: React Router v7
-- **Styling**: Tailwind CSS
+- **Search by date:** pick a travel date (today up to 60 days ahead) and filter by city or bus name. The date is kept in the URL (`/buses?date=2027-01-15`), so it survives going back and can be shared.
+- **Seat map:** window/aisle layout showing which seats are free on that date; select several seats and see the fare total.
+- **Booking:** if someone else takes a seat first, the app shows the error and refreshes the seat map, keeping your other selections.
+- **My bookings:** upcoming and past journeys shown separately; cancel upcoming ones after a confirmation dialog.
+- **Dashboard:** upcoming journeys, latest reservation and booking stats.
+- **Accounts:** register and log in; if the server rejects the saved token, you're signed out with a message.
+- **Departed buses:** a bus that has already left today is shown as departed and can't be booked.
+- **Dark mode,** responsive layout, and accessibility (keyboard support, ARIA labels, live regions, reduced-motion support).
 
-## 🚀 Features
+## Tech stack
 
-### ✨ Core Features
-- **User Management**
-  - User registration and login
-  - Token-based authentication
-  - Personal booking history
+React 19 · Vite · React Router 7 · Axios · Tailwind CSS 4 · Vitest + Testing Library · deployed on Vercel
 
-- **Bus Management**
-  - Browse available buses
-  - Filter by route, time, and price
-  - View bus features and seat types
+## Running locally
 
-- **Seat Management**
-  - Real-time seat availability
-  - Window and aisle seat options
-  - Visual seat layout
+Prerequisites: a current Node.js LTS, and the [backend](https://github.com/suhasgp2003/Bus_Ticket_Booking) running locally.
 
-- **Booking System**
-  - Book multiple seats at once
-  - Atomic transactions (all-or-nothing)
-  - Prevent double-booking with database locks
-  - Cancel bookings and free up seats
-
-### 🔒 Advanced Features
-- **Transaction Safety**: Uses database transactions to prevent race conditions
-- **Concurrency Control**: `select_for_update()` ensures seat locking during booking
-- **Input Validation**: Comprehensive error handling for invalid requests
-- **Authorization**: Users can only view/manage their own bookings
-
-## 📊 Database Models
-
-```python
-Bus
-├── bus_name, bus_number (unique)
-├── origin, destination
-├── features, start_time, reach_time
-├── no_of_seats, price
-└── Related: seats, bookings
-
-Seat
-├── bus_id (FK → Bus)
-├── seat_number, row, column
-├── is_booked (Boolean)
-├── seat_type (Window/Aisle)
-└── Related: bookings
-
-Booking
-├── user_id (FK → User)
-├── bus_id (FK → Bus)
-├── seat_id (FK → Seat)
-└── booking_time (auto_now_add)
-```
-
-## 🛠️ Tech Stack
-
-### Backend
-```
-Django==6.1.1
-djangorestframework==3.18.1
-django-cors-headers==4.9.0
-psycopg==3.3.5 (PostgreSQL driver)
-python-dotenv==1.2.3
-```
-
-### Frontend
-```
-React==19.2.8
-Vite==8.2.2
-Tailwind CSS==4.3.3
-Axios==1.20.0
-React Router==7.18.3
-```
-
-## 📦 Installation
-
-### Prerequisites
-- Python 3.8+
-- Node.js 16+
-- PostgreSQL 12+
-
-### Backend Setup
-
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/suhasgp2003/Bus_Ticket_Booking-Backend-.git
-   cd Bus_Ticket_Booking-Backend-
-   ```
-
-2. **Create virtual environment**
-   ```bash
-   python -m venv venv
-   source venv/bin/activate  # On Windows: venv\Scripts\activate
-   ```
-
-3. **Install dependencies**
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-4. **Configure environment variables**
-   ```bash
-   # Create .env file
-   touch .env
-   ```
-   ```env
-   DEBUG=True
-   SECRET_KEY=your-secret-key-here
-   DATABASE_URL=postgresql://user:password@localhost:5432/bus_booking
-   ALLOWED_HOSTS=localhost,127.0.0.1
-   ```
-
-   Email is written to the server console by default. To deliver email through
-   an SMTP provider in production, add the following values to `.env`:
-   ```env
-  DEFAULT_FROM_EMAIL=youraddress@gmail.com
-  EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
-  EMAIL_HOST=smtp.gmail.com
-  EMAIL_PORT=587
-  EMAIL_HOST_USER=youraddress@gmail.com
-  EMAIL_HOST_PASSWORD=your-16-character-google-app-password
-  EMAIL_USE_TLS=true
-   ```
-
-5. **Setup database**
-   ```bash
-   python manage.py makemigrations
-   python manage.py migrate
-   python manage.py createsuperuser  # For admin panel
-   ```
-
-6. **Run the server**
-   ```bash
-   python manage.py runserver
-   ```
-   API will be available at `http://localhost:8000/`
-
-### Frontend Setup
-
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/suhasgp2003/Bus_Ticket_Booking-React-.git
-   cd Bus_Ticket_Booking-React-
-   ```
-
-2. **Install dependencies**
-   ```bash
-   npm install
-   ```
-
-3. **Configure API URL**
-   ```bash
-   # Create .env.local
-   VITE_API_URL=http://localhost:8000/api
-   ```
-
-4. **Run development server**
-   ```bash
-   npm run dev
-   ```
-   Frontend will be available at `http://localhost:5173/`
-
-## 🔌 API Endpoints
-
-### Authentication
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/auth/register/` | Register new user |
-| POST | `/api/auth/login/` | Login user |
-
-### Buses
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/buses/` | List all buses |
-| POST | `/api/buses/` | Create bus (Admin) |
-| GET | `/api/buses/{id}/` | Get bus details |
-| PUT | `/api/buses/{id}/` | Update bus |
-| DELETE | `/api/buses/{id}/` | Delete bus |
-
-### Bookings
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/bookings/` | Create booking |
-| DELETE | `/api/bookings/cancel/` | Cancel booking |
-| GET | `/api/bookings/user/{user_id}/` | Get user's bookings |
-
-### Seats
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/seats/?bus_id=1` | Get bus seats |
-
-## 📝 Example API Usage
-
-### Register User
 ```bash
-curl -X POST http://localhost:8000/api/auth/register/ \
-  -H "Content-Type: application/json" \
-  -d '{
-    "username": "john_doe",
-    "email": "john@example.com",
-    "password": "secure_password"
-  }'
+git clone https://github.com/suhasgp2003/Bus_Ticket_Booking-React-.git
+cd Bus_Ticket_Booking-React-
+npm install
+npm run dev        # http://localhost:5173
 ```
 
-### Book Tickets
+The API URL comes from `VITE_API_URL`. `.env.development` already points to a local backend:
+
+```env
+VITE_API_URL=http://localhost:8000/api
+```
+
+For production (for example in Vercel's environment settings), set `VITE_API_URL` to the deployed API, such as `https://bus-ticket-booking-backend-zbwn.onrender.com/api`.
+
+## Scripts
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Start the dev server |
+| `npm run build` | Production build into `dist/` |
+| `npm run preview` | Serve the production build locally |
+| `npm test` | Run the test suite once |
+| `npm run test:watch` | Run tests in watch mode |
+| `npm run lint` | Run ESLint |
+
+## Tests
+
+Component and integration tests use Vitest, Testing Library and jsdom, with the API client mocked. They cover routing and session expiry, login and registration, searching by date, booking (including a seat taken by someone else), cancelling, past and upcoming journeys, and the API client's auth handling.
+
 ```bash
-curl -X POST http://localhost:8000/api/bookings/ \
-  -H "Authorization: Token your_token_here" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "seats": [1, 2, 3]
-  }'
+npm test
 ```
 
-### Cancel Booking
-```bash
-curl -X DELETE http://localhost:8000/api/bookings/cancel/ \
-  -H "Authorization: Token your_token_here" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "seats": [1, 2]
-  }'
+## Project structure
+
+```
+src/
+├── api.js                 # Axios client: base URL, auth header, session-expiry handling
+├── App.jsx                # Routes, login state, theme, toasts
+├── main.jsx
+├── index.css              # Tailwind and theme styles
+├── components/
+│   ├── BusList.jsx        # Search by date and city; bus results
+│   ├── BusSeats.jsx       # Seat map and booking for one bus and date
+│   ├── UserBookings.jsx   # Upcoming/past bookings, cancellation
+│   ├── Dashboard.jsx      # Overview after login
+│   ├── LoginForm.jsx
+│   ├── RegisterForm.jsx
+│   ├── ConfirmationDialog.jsx
+│   ├── Toast.jsx
+│   ├── Wrapper.jsx        # Page layout and navigation
+│   └── *.test.jsx         # Tests next to the components they cover
+├── utils/
+│   ├── dates.js           # Travel-date helpers (local dates, booking window, departed check)
+│   └── formatTime.js
+└── test/setup.js          # Test setup
+vercel.json                # Sends every route to index.html (client-side routing)
 ```
 
-## 🎯 Key Implementation Highlights
+## Author
 
-### 1. **Atomic Transactions**
-```python
-with transaction.atomic():
-    seats = Seat.objects.select_for_update().filter(id__in=seat_ids)
-    # Book seats safely without race conditions
-```
-
-### 2. **Authorization**
-```python
-class BookingView(APIView):
-    permission_classes = [IsAuthenticated]
-    # Only authenticated users can book
-```
-
-### 3. **Input Validation**
-```python
-# Validates duplicate seats, existence, and availability
-if len(seat_ids) != len(set(seat_ids)):
-    return Response({"error": "Duplicate seat IDs"})
-```
-
-### 4. **CORS Integration**
-```python
-CORS_ALLOWED_ORIGINS = [
-    "http://localhost:5173",
-    "http://localhost:3000",
-]
-```
-
-## 📚 Learning Outcomes
-
-This project demonstrates:
-- ✅ Full-stack web development
-- ✅ RESTful API design
-- ✅ Database modeling and relationships
-- ✅ Authentication and authorization
-- ✅ Transaction management & concurrency control
-- ✅ Frontend-backend integration
-- ✅ Error handling and validation
-- ✅ CORS and HTTP communication
-
-## 🐛 Known Limitations & Future Improvements
-
-### Current Limitations
-- [ ] Payment integration
-- [x] Email notifications for account creation, booking confirmation, and cancellation
-- [ ] Advanced filtering (date range, price range)
-- [ ] User reviews and ratings
-- [ ] Admin dashboard
-- [ ] Unit tests and integration tests
-- [ ] Deployment configuration
-
-### Planned Features
-- 🔄 Payment gateway (Razorpay/Stripe)
-- 📧 Email confirmations
-- 📊 Analytics dashboard
-- 🗺️ Map integration for routes
-- ⭐ User ratings and reviews
-- 📱 Mobile app
-
-## 🧪 Testing
-
-### Run Tests (Backend)
-```bash
-python manage.py test
-```
-
-### Run Linting (Frontend)
-```bash
-npm run lint
-```
-
-## 📂 Project Structure
-
-### Backend
-```
-Bus_Ticket_Booking-Backend-/
-├── TransportNetwork/       # Project settings
-│   ├── settings.py
-│   ├── urls.py
-│   ├── wsgi.py
-│   └── asgi.py
-├── bookings/               # Main app
-│   ├── models.py          # DB Models: Bus, Seat, Booking
-│   ├── views.py           # API Views
-│   ├── serializers.py     # DRF Serializers
-│   ├── urls.py            # URL routing
-│   └── admin.py           # Admin configuration
-├── manage.py
-└── requirements.txt
-```
-
-### Frontend
-```
-Bus_Ticket_Booking-React-/
-├── src/
-│   ├── components/        # React components
-│   ├── pages/            # Page components
-│   ├── services/         # API service layer
-│   ├── App.jsx
-│   └── main.jsx
-├── public/
-├── package.json
-├── vite.config.js
-└── tailwind.config.js
-```
-
-## 🤝 Contributing
-
-Contributions are welcome! Please follow these steps:
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit changes (`git commit -m 'Add amazing feature'`)
-4. Push to branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-## 📄 License
-
-This project is open source and available under the MIT License.
-
-## 👨‍💻 Author
-
-**Suhas GP**
-- GitHub: [@suhasgp2003](https://github.com/suhasgp2003)
-- Portfolio: [View all projects](https://github.com/suhasgp2003?tab=repositories)
-
-## 📞 Support
-
-For issues and questions:
-- Open an issue on GitHub
-- Check existing issues for solutions
-- Contact via email or GitHub profile
-
----
-
-**Made with ❤️ | Last Updated: 2026**
+**Suhas GP** · [GitHub @suhasgp2003](https://github.com/suhasgp2003)
